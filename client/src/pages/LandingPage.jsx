@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useOutletContext, Link } from 'react-router-dom';
 import analyticsService from '../services/analyticsService';
 import transactionService from '../services/transactionService';
@@ -6,14 +6,13 @@ import goalService from '../services/goalService';
 import recurringTransactionService from '../services/recurringTransactionService';
 import { Card } from '../components/common/Card';
 import { formatCurrency, formatDate } from '../utils/formatters';
-import { Wallet, TrendingUp, TrendingDown, Target, Clock, AlertCircle, ArrowRight, ArrowUpCircle, ArrowDownCircle, CheckCircle2 } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { Wallet, TrendingUp, TrendingDown, Target, Clock, AlertCircle, ArrowRight } from 'lucide-react';
 
 export const LandingPage = () => {
   const { backendStatus } = useOutletContext() || {};
   const currentDate = new Date();
   
-  const [overview, setOverview] = useState({ totalIncome: 0, totalExpenses: 0, netCashFlow: 0, savingsRate: 0 });
+  const [overview, setOverview] = useState({ income: 0, expenses: 0, netCashFlow: 0, savingsRate: 0 });
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [budgetPerformance, setBudgetPerformance] = useState([]);
   const [activeGoals, setActiveGoals] = useState([]);
@@ -26,8 +25,9 @@ export const LandingPage = () => {
     setLoading(true);
     setError(null);
     try {
-      const month = currentDate.getMonth() + 1;
-      const year = currentDate.getFullYear();
+      const now = new Date();
+      const month = now.getMonth() + 1;
+      const year = now.getFullYear();
       
       const [
         overviewRes,
@@ -43,17 +43,19 @@ export const LandingPage = () => {
         recurringTransactionService.getSchedules({ status: 'active', limit: 5 })
       ]);
       
-      setOverview(overviewRes.data);
-      setRecentTransactions(transactionsRes.data.transactions);
-      setBudgetPerformance(budgetRes.data);
-      setActiveGoals(goalsRes.data.filter(g => g.status === 'active').slice(0, 3));
+      setOverview(
+        overviewRes.data?.currentMonth || { income: 0, expenses: 0, netCashFlow: 0, savingsRate: 0 }
+      );
+      setRecentTransactions(transactionsRes.data.transactions || []);
+      setBudgetPerformance(budgetRes.data || []);
+      setActiveGoals((goalsRes.data || []).filter(g => g.status === 'active').slice(0, 3));
       
       // Sort upcoming recurring by date ascending
       const schedules = recurringRes.data.schedules || [];
       const sortedSchedules = schedules.sort((a, b) => new Date(a.nextDueDate) - new Date(b.nextDueDate)).slice(0, 3);
       setUpcomingRecurring(sortedSchedules);
       
-    } catch (err) {
+    } catch (_err) {
       setError('Failed to load dashboard data. Please try refreshing.');
     } finally {
       setLoading(false);
@@ -112,7 +114,7 @@ export const LandingPage = () => {
           </div>
           <div className="relative z-10">
             <p className="text-xs text-slate-400 font-medium uppercase tracking-wider mb-2">Total Income</p>
-            <h2 className="text-3xl font-extrabold text-white tracking-tight">{formatCurrency(overview.totalIncome)}</h2>
+            <h2 className="text-3xl font-extrabold text-white tracking-tight">{formatCurrency(overview.income)}</h2>
           </div>
         </Card>
         
@@ -122,7 +124,7 @@ export const LandingPage = () => {
           </div>
           <div className="relative z-10">
             <p className="text-xs text-slate-400 font-medium uppercase tracking-wider mb-2">Total Expenses</p>
-            <h2 className="text-3xl font-extrabold text-white tracking-tight">{formatCurrency(overview.totalExpenses)}</h2>
+            <h2 className="text-3xl font-extrabold text-white tracking-tight">{formatCurrency(overview.expenses)}</h2>
           </div>
         </Card>
         
@@ -133,7 +135,7 @@ export const LandingPage = () => {
           <div className="relative z-10">
             <p className="text-xs text-slate-400 font-medium uppercase tracking-wider mb-2">Net Balance</p>
             <h2 className={`text-3xl font-extrabold tracking-tight ${overview.netCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {formatCurrency(overview.netCashFlow)}
+              {overview.netCashFlow < 0 ? '-' : ''}{formatCurrency(Math.abs(overview.netCashFlow))}
             </h2>
           </div>
         </Card>
@@ -181,15 +183,15 @@ export const LandingPage = () => {
           ) : (
             <div className="space-y-4 mt-4">
               {budgetPerformance.map(bp => {
-                const statusColor = bp.status === 'EXCEEDED' ? 'bg-rose-500' : bp.status === 'WARNING' ? 'bg-amber-500' : 'bg-emerald-500';
+                const statusColor = bp.status === 'exceeded' ? 'bg-rose-500' : bp.status === 'warning' ? 'bg-amber-500' : 'bg-emerald-500';
                 return (
-                  <div key={bp.budgetId} className="space-y-1.5">
+                  <div key={bp.categoryId} className="space-y-1.5">
                     <div className="flex justify-between text-xs">
-                      <span className="font-medium text-slate-300">{bp.categoryName}</span>
+                      <span className="font-medium text-slate-300">{bp.name}</span>
                       <span className="text-slate-400">{formatCurrency(bp.spentAmount)} / {formatCurrency(bp.budgetAmount)}</span>
                     </div>
                     <div className="h-2 w-full bg-slate-900 rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${statusColor} transition-all`} style={{ width: `${Math.min(bp.percentageUsed, 100)}%` }}></div>
+                      <div className={`h-full rounded-full ${statusColor} transition-all`} style={{ width: `${Math.min(bp.usagePercentage || 0, 100)}%` }}></div>
                     </div>
                   </div>
                 );
